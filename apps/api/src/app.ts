@@ -87,7 +87,7 @@ export function createApp(store: LocalStore, config: AppConfig = {}) {
       credentials: true,
     })
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   const limiter = rateLimit({
     windowMs: 60_000,
@@ -1187,7 +1187,58 @@ export function createApp(store: LocalStore, config: AppConfig = {}) {
       reason: 'Dispatcher approved breakdown response',
     });
 
-    res.json({ truck, executed: chosenOption });
+    // Automatically re-run planner for open READY orders after taking truck out of service
+    let replannedPlan = null;
+    const openReadyOrders = store.data.orders.filter((o) => o.state === 'READY');
+    if (openReadyOrders.length > 0) {
+      const replanId = `plan_${crypto.randomUUID().slice(0, 8)}`;
+      const matrix = await getDistanceMatrix(
+        [store.data.depot, ...store.data.sites],
+        config.orsApiKey
+      );
+      replannedPlan = await runPlannerInWorker({
+        planId: replanId,
+        date: new Date().toISOString().slice(0, 10),
+        depot: store.data.depot,
+        orders: openReadyOrders,
+        trucks: store.data.trucks,
+        drivers: store.data.drivers,
+        sites: store.data.sites,
+        matrix,
+        timeBudgetMs: 1200,
+        seed: 42,
+      });
+      await Promise.all(
+        replannedPlan.routes.map(async (r) => {
+          const waypoints = [
+            { lat: store.data.depot.lat, lng: store.data.depot.lng },
+            ...r.stops.map((s) => ({ lat: s.lat, lng: s.lng })),
+            { lat: store.data.depot.lat, lng: store.data.depot.lng },
+          ];
+          r.geometry = await getRouteGeometry(waypoints, config.orsApiKey);
+        })
+      );
+      const exp = await explainPlan(replannedPlan, config.geminiApiKey);
+      replannedPlan.explanation = exp.text;
+      replannedPlan.explanationGrounded = exp.grounded;
+      store.data.plans.unshift(replannedPlan);
+      for (const r of replannedPlan.routes) {
+        for (const stop of r.stops) {
+          const ord = store.data.orders.find((o) => o.id === stop.orderId);
+          if (ord) {
+            ord.state = 'PLANNED';
+            ord.version += 1;
+            ord.updatedAt = new Date().toISOString();
+          }
+        }
+      }
+      if (replannedPlan.routes.length > 0) {
+        createApprovalForPlan(store, replannedPlan);
+      }
+      store.save();
+    }
+
+    res.json({ truck, executed: chosenOption, replannedPlan });
   });
 
   app.post('/api/repairs/parse', requireRole('dispatcher', 'manager'), async (req, res) => {
@@ -1197,9 +1248,14 @@ export function createApp(store: LocalStore, config: AppConfig = {}) {
       return;
     }
     const draft = await parseRepairInvoice(
-      parsed.data.rawText,
+      parsed.data.rawText ?? '',
       store.data.trucks,
-      config.geminiApiKey
+      config.geminiApiKey,
+      {
+        fileBase64: parsed.data.fileBase64,
+        mimeType: parsed.data.mimeType,
+        fileName: parsed.data.fileName,
+      }
     );
     res.json({ draft });
   });

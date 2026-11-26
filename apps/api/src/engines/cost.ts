@@ -140,6 +140,7 @@ export interface BreakdownComparisonInput {
   repairCostCents: number;
   rentalDailyRateCents: number;
   rentalDeliveryFeeCents: number;
+  rentalPickupFeeCents?: number;
   rentalLeadTimeDays: number;
 }
 
@@ -214,7 +215,9 @@ export function compareBreakdownOptions(
       }).length;
 
   const rentDirectCost =
-    input.downtimeDays * input.rentalDailyRateCents + input.rentalDeliveryFeeCents;
+    input.downtimeDays * input.rentalDailyRateCents +
+    input.rentalDeliveryFeeCents +
+    (input.rentalPickupFeeCents ?? 15000);
   const rentPlannerCost =
     input.rentalLeadTimeDays > 0
       ? reassignPlan.totalCostCents + rentPlan.totalCostCents * Math.max(0, input.downtimeDays - 1)

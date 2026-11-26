@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Wrench, AlertTriangle, CheckCircle2, Sparkles, ArrowLeftRight } from 'lucide-react';
+import { Wrench, AlertTriangle, CheckCircle2, Sparkles, ArrowLeftRight, Upload } from 'lucide-react';
 import { formatLabel, formatMoneyCents, type BreakdownOptionComparison } from '@tankerpilot/shared';
 import { api } from '../api/client';
 
@@ -17,6 +17,8 @@ export function FleetCostsView({ readOnly }: { readOnly: boolean }) {
   const [options, setOptions] = useState<BreakdownOptionComparison[] | null>(null);
   const [recommendation, setRecommendation] = useState('');
   const [invoiceText, setInvoiceText] = useState(SAMPLE_INVOICE);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [parsedInvoice, setParsedInvoice] = useState<any>(null);
   const [invoiceTruckId, setInvoiceTruckId] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -46,9 +48,12 @@ export function FleetCostsView({ readOnly }: { readOnly: boolean }) {
           : res.executed === 'rent'
           ? 'Rent Replacement'
           : 'Reassign Fleet';
+      const replanNote = res.replannedPlan
+        ? ` Re-planned ${res.replannedPlan.routes.length} route(s) for open orders.`
+        : '';
       setBanner({
         type: 'success',
-        text: `Executed "${label}" for ${res.truck.name}; calendar booking & notifications created.`,
+        text: `Executed "${label}" for ${res.truck.name}; calendar booking & notifications created.${replanNote}`,
       });
       setOptions(null);
       qc.invalidateQueries({ queryKey: ['fleet-costs'] });
@@ -60,7 +65,8 @@ export function FleetCostsView({ readOnly }: { readOnly: boolean }) {
   });
 
   const parseInvMut = useMutation({
-    mutationFn: () => api.parseRepair(invoiceText),
+    mutationFn: (payload?: { rawText?: string; fileBase64?: string; mimeType?: string; fileName?: string }) =>
+      api.parseRepair(payload ?? invoiceText),
     onSuccess: (res) => {
       setParsedInvoice(res.draft);
       setInvoiceTruckId(res.draft.truckId ?? '');
@@ -69,6 +75,26 @@ export function FleetCostsView({ readOnly }: { readOnly: boolean }) {
       setBanner({ type: 'error', text: `Could not parse invoice: ${err.message}` });
     },
   });
+
+  const handleInvoiceFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? result.split(',')[1] : '';
+      if (!base64) {
+        setBanner({ type: 'error', text: 'Could not read the uploaded invoice file.' });
+        return;
+      }
+      setUploadedFileName(file.name);
+      parseInvMut.mutate({
+        rawText: invoiceText,
+        fileBase64: base64,
+        mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'text/plain'),
+        fileName: file.name,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
 
   const saveInvMut = useMutation({
     mutationFn: () => {
@@ -248,13 +274,35 @@ export function FleetCostsView({ readOnly }: { readOnly: boolean }) {
             disabled={readOnly}
             className="w-full rounded-xl border border-[#dcdfd6] bg-[#fafaf7] p-3 text-xs text-[#151515] focus:border-[#f54e00] focus:bg-white focus:outline-none"
           />
-          <button
-            onClick={() => parseInvMut.mutate()}
-            disabled={readOnly || parseInvMut.isPending}
-            className="exode-btn-primary rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
-          >
-            {parseInvMut.isPending ? 'Parsing Invoice...' : 'Parse Repair Invoice'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => parseInvMut.mutate(undefined)}
+              disabled={readOnly || parseInvMut.isPending}
+              className="exode-btn-primary rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-50"
+            >
+              {parseInvMut.isPending ? 'Parsing Invoice...' : 'Parse Repair Invoice'}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.txt,.csv,application/pdf,text/plain"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleInvoiceFile(file);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              disabled={readOnly || parseInvMut.isPending}
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-xl border border-[#dcdfd6] bg-white hover:bg-[#f3f4ef] px-3.5 py-2 text-xs font-semibold text-[#151515] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#f54e00]" />
+              {uploadedFileName ? `PDF/File: ${uploadedFileName}` : 'Upload PDF / File'}
+            </button>
+          </div>
 
           {parsedInvoice && (
             <div className="rounded-xl border border-[#e2e4dc] bg-[#f8f9f5] p-3 text-xs space-y-2.5">

@@ -228,14 +228,16 @@ export const api = {
       { method: 'POST', body: JSON.stringify(body) }
     ),
   executeBreakdownOption: (truckId: string, chosenOption: 'repair' | 'rent' | 'reassign', downtimeDays: number) =>
-    apiFetch<{ truck: Truck; executed: string }>(`/api/trucks/${truckId}/breakdown-act`, {
+    apiFetch<{ truck: Truck; executed: string; replannedPlan?: Plan | null }>(`/api/trucks/${truckId}/breakdown-act`, {
       method: 'POST',
       body: JSON.stringify({ chosenOption, downtimeDays }),
     }),
-  parseRepair: (rawText: string) =>
+  parseRepair: (
+    input: string | { rawText?: string; fileBase64?: string; mimeType?: string; fileName?: string }
+  ) =>
     apiFetch<{ draft: any }>('/api/repairs/parse', {
       method: 'POST',
-      body: JSON.stringify({ rawText }),
+      body: JSON.stringify(typeof input === 'string' ? { rawText: input } : input),
     }),
   createRepair: (payload: Record<string, unknown>) =>
     apiFetch<{ repair: Repair }>('/api/repairs', {

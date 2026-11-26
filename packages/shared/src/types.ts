@@ -514,12 +514,21 @@ export const BreakdownOptionsRequestSchema = z.object({
   repairCostCents: z.number().int().min(0).default(280000),
   rentalDailyRateCents: z.number().int().min(0).default(35000),
   rentalDeliveryFeeCents: z.number().int().min(0).default(15000),
+  rentalPickupFeeCents: z.number().int().min(0).default(15000),
   rentalLeadTimeDays: z.number().int().min(0).max(7).default(1),
 });
 
-export const ParseRepairRequestSchema = z.object({
-  rawText: z.string().min(3).max(50000),
-});
+export const ParseRepairRequestSchema = z
+  .object({
+    rawText: z.string().max(50000).optional(),
+    fileBase64: z.string().max(15_000_000).optional(),
+    mimeType: z.string().max(120).optional(),
+    fileName: z.string().max(260).optional(),
+  })
+  .refine(
+    (v) => (v.rawText && v.rawText.trim().length >= 3) || (v.fileBase64 && v.fileBase64.length >= 4),
+    { message: 'Provide either invoice text (min 3 chars) or an uploaded PDF/text file.' }
+  );
 
 export const CreateRepairRequestSchema = z.object({
   truckId: z.string().min(1),

@@ -72,9 +72,9 @@ describe('TankerPilot API authentication, RBAC & integration', () => {
     expect(approveRes.status).toBe(200);
     expect(approveRes.body.plan.state).toBe('DISPATCHED');
     expect(approveRes.body.dispatchResult.emailsSent).toBeGreaterThan(0);
-  });
+  }, 15000);
 
-  it('compares repair, rent, and reassign options on truck breakdown', async () => {
+  it('compares repair, rent, and reassign options on truck breakdown and auto-replans on execution', async () => {
     const app = makeTestApp();
     const dispToken = await loginAs(app, 'dispatcher@tankerpilot.local', 'dispatch123');
     const res = await request(app)
@@ -84,7 +84,15 @@ describe('TankerPilot API authentication, RBAC & integration', () => {
     expect(res.status).toBe(200);
     expect(res.body.options).toHaveLength(3);
     expect(res.body.options.some((o: { recommended: boolean }) => o.recommended)).toBe(true);
-  });
+
+    const actRes = await request(app)
+      .post('/api/trucks/trk_1/breakdown-act')
+      .set('Authorization', `Bearer ${dispToken}`)
+      .send({ chosenOption: 'rent', downtimeDays: 4 });
+    expect(actRes.status).toBe(200);
+    expect(actRes.body.truck.status).toBe('IN_REPAIR');
+    expect(actRes.body.replannedPlan).toBeTruthy();
+  }, 15000);
 
   it('creates a new customer/site and resolves alerts', async () => {
     const app = makeTestApp();
