@@ -1,0 +1,21 @@
+{
+  "name": "tanker-pilot",
+  "version": "2.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,green \"npm run dev --workspace=@tankerpilot/api\" \"npm run dev --workspace=@tankerpilot/web\"",
+    "build": "npm run build --workspace=@tankerpilot/shared && npm run build --workspace=@tankerpilot/api && npm run build --workspace=@tankerpilot/web",
+    "typecheck": "npm run typecheck --workspace=@tankerpilot/shared && npm run typecheck --workspace=@tankerpilot/api && npm run typecheck --workspace=@tankerpilot/web",
+    "test": "npm run test --workspace=@tankerpilot/shared && npm run test --workspace=@tankerpilot/api",
+    "seed": "npm run seed --workspace=@tankerpilot/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}
