@@ -1,0 +1,4 @@
+# Replace with your domain (Caddy provisions HTTPS automatically)
+tankerpilot.yourdomain.com {
+    reverse_proxy localhost:4001
+}

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "concurrently -n api,web -c cyan,green \"npm run dev --workspace=@tankerpilot/api\" \"npm run dev --workspace=@tankerpilot/web\"",
     "build": "npm run build --workspace=@tankerpilot/shared && npm run build --workspace=@tankerpilot/api && npm run build --workspace=@tankerpilot/web",
+    "start": "NODE_ENV=production node apps/api/dist/index.js",
     "typecheck": "npm run typecheck --workspace=@tankerpilot/shared && npm run typecheck --workspace=@tankerpilot/api && npm run typecheck --workspace=@tankerpilot/web",
     "test": "npm run test --workspace=@tankerpilot/shared && npm run test --workspace=@tankerpilot/api",
     "seed": "npm run seed --workspace=@tankerpilot/api"

@@ -79,6 +79,7 @@ export const logger = pino({
 
 export function createApp(store: LocalStore, config: AppConfig = {}) {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(
     cors({
